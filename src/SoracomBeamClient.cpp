@@ -1,0 +1,193 @@
+#include "SoracomBeamClient.h"
+
+SoracomBeamClient::SoracomBeamClient(HardwareSerial& serial, int rxPin, int txPin, long baud)
+    : _serial(serial)
+    , _rxPin(rxPin)
+    , _txPin(txPin)
+    , _baud(baud)
+    , _modem(serial)
+    , _client(_modem)
+    , _host("beam.soracom.io")
+    , _port(23080)
+    , _queueLen(0)
+{
+}
+
+bool SoracomBeamClient::begin(const char* apn, const char* user, const char* pass) {
+    _serial.begin(_baud, SERIAL_8N1, _rxPin, _txPin);
+    delay(3000);
+
+    Serial.println("Initializing modem...");
+    if (!_modem.restart()) {
+        Serial.println("Modem restart failed. Trying init...");
+        if (!_modem.init()) {
+            Serial.println("Modem init failed.");
+            return false;
+        }
+    }
+
+    String modemInfo = _modem.getModemInfo();
+    Serial.print("Modem: ");
+    Serial.println(modemInfo);
+
+    // Set Cat-M1 preferred mode
+    _modem.sendAT("+CMNB=1");
+    _modem.waitResponse();
+
+    Serial.print("Waiting for network...");
+    if (!_modem.waitForNetwork(120000L)) {
+        Serial.println(" failed.");
+        return false;
+    }
+    Serial.println(" OK");
+
+    Serial.print("Signal quality: ");
+    Serial.println(_modem.getSignalQuality());
+
+    Serial.print("Connecting to APN...");
+    if (!_modem.gprsConnect(apn, user, pass)) {
+        Serial.println(" failed.");
+        return false;
+    }
+    Serial.println(" OK");
+
+    return true;
+}
+
+void SoracomBeamClient::setEndpoint(const char* host, int port) {
+    _host = host;
+    _port = port;
+}
+
+bool SoracomBeamClient::enqueueTx(uint8_t channel, int32_t value) {
+    if (_queueLen >= SORACOM_MAX_QUEUE) return false;
+    ChannelEntry& e = _queue[_queueLen++];
+    e.channel = channel;
+    e.type = ValueType::I32;
+    e.value.i32 = value;
+    return true;
+}
+
+bool SoracomBeamClient::enqueueTx(uint8_t channel, uint32_t value) {
+    if (_queueLen >= SORACOM_MAX_QUEUE) return false;
+    ChannelEntry& e = _queue[_queueLen++];
+    e.channel = channel;
+    e.type = ValueType::U32;
+    e.value.u32 = value;
+    return true;
+}
+
+bool SoracomBeamClient::enqueueTx(uint8_t channel, int64_t value) {
+    if (_queueLen >= SORACOM_MAX_QUEUE) return false;
+    ChannelEntry& e = _queue[_queueLen++];
+    e.channel = channel;
+    e.type = ValueType::I64;
+    e.value.i64 = value;
+    return true;
+}
+
+bool SoracomBeamClient::enqueueTx(uint8_t channel, uint64_t value) {
+    if (_queueLen >= SORACOM_MAX_QUEUE) return false;
+    ChannelEntry& e = _queue[_queueLen++];
+    e.channel = channel;
+    e.type = ValueType::U64;
+    e.value.u64 = value;
+    return true;
+}
+
+bool SoracomBeamClient::enqueueTx(uint8_t channel, float value) {
+    if (_queueLen >= SORACOM_MAX_QUEUE) return false;
+    ChannelEntry& e = _queue[_queueLen++];
+    e.channel = channel;
+    e.type = ValueType::F32;
+    e.value.f32 = value;
+    return true;
+}
+
+bool SoracomBeamClient::enqueueTx(uint8_t channel, double value) {
+    if (_queueLen >= SORACOM_MAX_QUEUE) return false;
+    ChannelEntry& e = _queue[_queueLen++];
+    e.channel = channel;
+    e.type = ValueType::F64;
+    e.value.f64 = value;
+    return true;
+}
+
+bool SoracomBeamClient::send() {
+    if (_queueLen == 0) return true;
+
+    Serial.println("Connecting to Soracom Beam...");
+    if (!_client.connect(_host, _port)) {
+        Serial.println("TCP connection failed.");
+        return false;
+    }
+
+    String json = buildJson();
+    _client.print(json);
+
+    // Wait for response
+    unsigned long start = millis();
+    while (_client.connected() && !_client.available() && millis() - start < 10000) {
+        delay(100);
+    }
+
+    while (_client.available()) {
+        String line = _client.readStringUntil('\n');
+        Serial.print("Response: ");
+        Serial.println(line);
+    }
+
+    _client.stop();
+    clearTx();
+    return true;
+}
+
+void SoracomBeamClient::clearTx() {
+    _queueLen = 0;
+}
+
+uint8_t SoracomBeamClient::getTxQueueLength() const {
+    return _queueLen;
+}
+
+bool SoracomBeamClient::isConnected() {
+    return _modem.isGprsConnected();
+}
+
+String SoracomBeamClient::buildJson() const {
+    String json = "[";
+
+    for (uint8_t i = 0; i < _queueLen; i++) {
+        if (i > 0) json += ",";
+
+        const ChannelEntry& e = _queue[i];
+        json += "{\"ch\":";
+        json += e.channel;
+        json += ",\"type\":\"";
+
+        switch (e.type) {
+            case ValueType::I32: json += "i32"; break;
+            case ValueType::U32: json += "u32"; break;
+            case ValueType::I64: json += "i64"; break;
+            case ValueType::U64: json += "u64"; break;
+            case ValueType::F32: json += "f32"; break;
+            case ValueType::F64: json += "f64"; break;
+        }
+
+        json += "\",\"value\":";
+
+        switch (e.type) {
+            case ValueType::I32: json += e.value.i32; break;
+            case ValueType::U32: json += e.value.u32; break;
+            case ValueType::I64: json += (long)e.value.i64; break;
+            case ValueType::U64: json += (unsigned long)e.value.u64; break;
+            case ValueType::F32: json += String(e.value.f32, 6); break;
+            case ValueType::F64: json += String(e.value.f64, 6); break;
+        }
+
+        json += "}";
+    }
+
+    json += "]";
+    return json;
+}
