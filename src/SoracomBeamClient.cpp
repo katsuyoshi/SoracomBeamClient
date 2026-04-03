@@ -154,6 +154,25 @@ bool SoracomBeamClient::isConnected() {
     return _modem.isGprsConnected();
 }
 
+String SoracomBeamClient::getDateTimeRaw() {
+    return _modem.getGSMDateTime(DATE_FULL);
+}
+
+bool SoracomBeamClient::getDateTime(int& year, int& month, int& day, int& hour, int& min, int& sec) {
+    String dt = _modem.getGSMDateTime(DATE_FULL);
+    if (dt.length() < 17) return false;
+
+    // Format: "YY/MM/DD,HH:MM:SS+TZ"
+    year  = 2000 + dt.substring(0, 2).toInt();
+    month = dt.substring(3, 5).toInt();
+    day   = dt.substring(6, 8).toInt();
+    hour  = dt.substring(9, 11).toInt();
+    min   = dt.substring(12, 14).toInt();
+    sec   = dt.substring(15, 17).toInt();
+
+    return (year >= 2000 && month >= 1 && month <= 12);
+}
+
 String SoracomBeamClient::buildJson() const {
     String json = "[";
 

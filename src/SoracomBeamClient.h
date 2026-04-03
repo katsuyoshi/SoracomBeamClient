@@ -62,6 +62,12 @@ public:
     // Check if GPRS/LTE is connected
     bool isConnected();
 
+    // Get network time as raw string (e.g. "26/03/26,14:50:33+36")
+    String getDateTimeRaw();
+
+    // Get network time as parsed values (returns true on success)
+    bool getDateTime(int& year, int& month, int& day, int& hour, int& min, int& sec);
+
 private:
     HardwareSerial& _serial;
     int _rxPin;
