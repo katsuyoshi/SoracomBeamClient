@@ -68,6 +68,9 @@ public:
     // Get network time as parsed values (returns true on success)
     bool getDateTime(int& year, int& month, int& day, int& hour, int& min, int& sec);
 
+    // Get network time as Unix timestamp (seconds since 1970-01-01 UTC, 0 on failure)
+    time_t getUnixTime();
+
 private:
     HardwareSerial& _serial;
     int _rxPin;

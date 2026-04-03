@@ -64,6 +64,9 @@ void loop() {
 | `clearTx()` | キューをクリア |
 | `getTxQueueLength()` | キュー内のエントリ数を取得 |
 | `isConnected()` | ネットワーク接続状態を確認 |
+| `getDateTime(year, month, day, hour, min, sec)` | セルラーネットワークから現在時刻を取得 |
+| `getDateTimeRaw()` | ネットワーク時刻を生文字列で取得 (例: `"26/03/26,14:50:33+36"`) |
+| `getUnixTime()` | ネットワーク時刻を Unix タイムスタンプ (秒) で取得 |
 
 ### 対応する値の型
 

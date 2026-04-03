@@ -1,4 +1,5 @@
 #include "SoracomBeamClient.h"
+#include <time.h>
 
 SoracomBeamClient::SoracomBeamClient(HardwareSerial& serial, int rxPin, int txPin, long baud)
     : _serial(serial)
@@ -171,6 +172,20 @@ bool SoracomBeamClient::getDateTime(int& year, int& month, int& day, int& hour, 
     sec   = dt.substring(15, 17).toInt();
 
     return (year >= 2000 && month >= 1 && month <= 12);
+}
+
+time_t SoracomBeamClient::getUnixTime() {
+    int year, month, day, hour, min, sec;
+    if (!getDateTime(year, month, day, hour, min, sec)) return 0;
+
+    struct tm tm = {};
+    tm.tm_year = year - 1900;
+    tm.tm_mon  = month - 1;
+    tm.tm_mday = day;
+    tm.tm_hour = hour;
+    tm.tm_min  = min;
+    tm.tm_sec  = sec;
+    return mktime(&tm);
 }
 
 String SoracomBeamClient::buildJson() const {
