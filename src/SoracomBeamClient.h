@@ -50,6 +50,9 @@ public:
     bool enqueueTx(uint8_t channel, float value);
     bool enqueueTx(uint8_t channel, double value);
 
+    // Set response timeout (ms), default 30000
+    void setResponseTimeout(unsigned long ms);
+
     // Send all queued data via TCP, then clear the queue
     bool send();
 
@@ -82,6 +85,7 @@ private:
 
     const char* _host;
     int _port;
+    unsigned long _responseTimeoutMs;
 
     ChannelEntry _queue[SORACOM_MAX_QUEUE];
     uint8_t _queueLen;

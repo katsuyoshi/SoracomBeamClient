@@ -10,6 +10,7 @@ SoracomBeamClient::SoracomBeamClient(HardwareSerial& serial, int rxPin, int txPi
     , _client(_modem)
     , _host("beam.soracom.io")
     , _port(23080)
+    , _responseTimeoutMs(30000)
     , _queueLen(0)
 {
 }
@@ -58,6 +59,10 @@ bool SoracomBeamClient::begin(const char* apn, const char* user, const char* pas
 void SoracomBeamClient::setEndpoint(const char* host, int port) {
     _host = host;
     _port = port;
+}
+
+void SoracomBeamClient::setResponseTimeout(unsigned long ms) {
+    _responseTimeoutMs = ms;
 }
 
 bool SoracomBeamClient::enqueueTx(uint8_t channel, int32_t value) {
@@ -124,21 +129,29 @@ bool SoracomBeamClient::send() {
     }
 
     String json = buildJson();
+    Serial.printf("Sending %d bytes...\n", json.length());
     _client.print(json);
 
     // Wait for response
     unsigned long start = millis();
-    while (_client.connected() && !_client.available() && millis() - start < 10000) {
+    while (_client.connected() && !_client.available() && millis() - start < _responseTimeoutMs) {
         delay(100);
+    }
+
+    unsigned long elapsed = millis() - start;
+    if (!_client.available()) {
+        Serial.printf("Response timeout (%lu ms, connected=%d)\n", elapsed, _client.connected());
     }
 
     while (_client.available()) {
         String line = _client.readStringUntil('\n');
-        Serial.print("Response: ");
-        Serial.println(line);
+        Serial.printf("Response (%lu ms): %s\n", elapsed, line.c_str());
     }
 
     _client.stop();
+    Serial.println("TCP closed.");
+    // モデムが TCP FIN を送信完了するまで待つ
+    delay(1000);
     clearTx();
     return true;
 }
